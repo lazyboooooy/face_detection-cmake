@@ -1,59 +1,59 @@
-# Face Detection CPU — Pure CPU Face Detection Decoupled from MediaPipe
+# Face Detection CPU — 从 MediaPipe 解耦的纯 CPU 人脸检测
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64-lightgrey.svg)]()
 [![C++](https://img.shields.io/badge/C%2B%2B-17-blue.svg)]()
 
-A lightweight, standalone face detection desktop application **decoupled from MediaPipe face_mesh**. Pure CPU inference with zero GPU dependency — detects faces and 6 keypoints (eyes, nose tip, mouth center, ear tragions) in real time via webcam or video file.
+一个从 **MediaPipe face_mesh** 中解耦出的轻量级独立人脸检测桌面端应用。纯 CPU 推理，零 GPU 依赖，通过摄像头或视频文件实时检测人脸及 6 个关键点（双眼、鼻尖、嘴角、耳屏）。
 
-> **Based on** Google [MediaPipe 0.10.10](https://github.com/google/mediapipe). Stripped down from the full face_mesh pipeline to keep only the face detection subgraph, removing the 478-keypoint landmark module.
-
-> **中文文档**: [README_CN.md](README_CN.md)
-
----
-
-## Features
-
-- ✅ **Zero GPU dependency** — pure CPU inference with XNNPACK SIMD acceleration
-- ✅ **Lightweight executable** — only 6.8 MB (model: 225 KB)
-- ✅ **Real-time detection** — 25–30 FPS on i7-12700H (single-frame inference 3–8 ms)
-- ✅ **Multi-face detection** with 6 keypoints per face (eyes, nose, mouth, ears)
-- ✅ **Non-blocking pipeline** — renders smoothly even when no face is detected (no deadlock)
-- ✅ **Hot-reloadable configuration** — change detection params without recompiling
-- ✅ **Video file or webcam input** — auto-detects and switches
-- ✅ **Confidence filtering + top-N sorting** — tune `min_detection_confidence` and `max_faces`
+> **基于** Google [MediaPipe 0.10.10](https://github.com/google/mediapipe)，从完整 face_mesh 管线中剥离出人脸检测子图，移除 landmark 关键点定位部分。
+>
+> **English Documentation**: [README_EN.md](README_EN.md)
 
 ---
 
-## Pipeline Architecture
+## 特性
+
+- ✅ **零 GPU 依赖** — 纯 CPU 推理，XNNPACK SIMD 加速
+- ✅ **轻量可执行文件** — 仅 6.8 MB（模型 225 KB）
+- ✅ **实时检测** — i7-12700H 上 25~30 FPS（单帧推理 3~8ms）
+- ✅ **多人脸检测** + 每张脸 6 个关键点（眼/鼻/嘴/耳）
+- ✅ **管道不阻塞** — 即使未检测到人脸也不会死锁，画面始终流畅
+- ✅ **运行时热配置** — 改参数无需重新编译
+- ✅ **视频文件或摄像头输入** — 自动识别切换
+- ✅ **置信度过滤 + Top-N 排序** — 可调 `min_detection_confidence` 和 `max_faces`
+
+---
+
+## 管线架构
 
 ```
-   Camera Frame ──▶ PassThroughCalculator ──▶ output_video (always produced)
+   摄像头帧 ──▶ PassThroughCalculator ──▶ output_video（始终产出，不阻塞）
         │
         └──▶ FaceDetectionShortRangeCpu
-                ├── ImageToTensor (128×128)
-                ├── TFLite Inference (XNNPACK)
-                ├── SSD Anchor Decoder
-                └── Weighted NMS (IoU ≥ 0.3)
+                ├── ImageToTensor（128×128）
+                ├── TFLite 推理（XNNPACK）
+                ├── SSD 锚框解码
+                └── Weighted NMS（IoU ≥ 0.3）
                         │
-                        └──▶ face_detections (optional, may be empty)
+                        └──▶ face_detections（可选，可能为空）
                                 │
-                        OpenCV Rendering (boxes + keypoints)
+                        OpenCV 渲染（检测框 + 关键点）
 ```
 
-**Core design decision**: Detection rendering is moved **outside** the MediaPipe graph (into OpenCV in `main.cc`). The original face_mesh relied on `FlowLimiterCalculator` back-edge signaling — when no face is detected, `AnnotationOverlayCalculator` waits indefinitely for missing input packets, freezing the pipeline. This project uses `PassThroughCalculator` to guarantee output on every frame, with detection results polled non-blockingly via `QueueSize()`.
+**核心设计决策**：将检测结果渲染从 MediaPipe 图内移到图外（OpenCV 层）。原 face_mesh 依赖 `FlowLimiterCalculator` 的回边信号机制，当画面中没有检测到人脸时 `AnnotationOverlayCalculator` 因缺少输入而永久等待，导致管道死锁。本方案用 `PassThroughCalculator` 保证画面始终产出，检测结果通过非阻塞轮询获取，从架构层面消除了死锁。
 
 ---
 
-## Quick Start
+## 快速开始
 
-### Prerequisites
+### 环境要求
 
 - **Windows 10/11 x64**
-- **Visual Studio 2022** with C++ CMake tools
+- **Visual Studio 2022**（含 C++ CMake 工具）
 - **CMake** 3.16+
 
-### Build
+### 构建
 
 ```bash
 cd face_detection
@@ -61,43 +61,43 @@ cmake -B build -S .
 cmake --build build --config Release
 ```
 
-Output: `build/Release/face_detection_cpu.exe`
+产物位于 `build/Release/face_detection_cpu.exe`。
 
-### Run
+### 运行
 
 ```bash
 cd build/Release
 ./face_detection_cpu.exe
 ```
 
-Uses camera 0 by default. Press any key in the OpenCV window to exit.
+默认使用摄像头 0，在 OpenCV 窗口中按任意键退出。
 
-### Configuration
+### 配置
 
-Edit `face_detection_config.ini` (auto-copied next to the exe at build time):
+编辑 `face_detection_config.ini`（构建时自动复制到 exe 同目录）：
 
 ```ini
 [camera]
-camera_index = 0                # Webcam device index
+camera_index = 0                # 摄像头编号
 
 [video]
-input =                         # Video file path (leave empty for webcam)
-output =                        # Output MP4 (reserved, not yet implemented)
+input =                         # 视频文件路径（留空则用摄像头）
+output =                        # 输出 MP4（预留，暂未实现）
 
 [detection]
-min_detection_confidence = 0.5  # Confidence threshold (0.0–1.0)
-max_faces = 5                   # Max faces to render (sorted by confidence)
+min_detection_confidence = 0.5  # 置信度阈值 0.0~1.0，越高误检越少
+max_faces = 5                   # 最多渲染的人脸数（按置信度排序）
 
 [execution]
-num_threads = 2                 # TFLite inference threads (0 = auto)
-xnnpack_enable = true           # XNNPACK SIMD acceleration
+num_threads = 2                 # TFLite 推理线程数（0 = 自动）
+xnnpack_enable = true           # XNNPACK SIMD 加速
 
 [paths]
-resource_root_dir = resource    # Root for model and graph files
+resource_root_dir = resource    # 模型和图文件根目录
 graph_config = graphs/face_detection_desktop_live.pbtxt
 ```
 
-Command-line overrides (take precedence over INI):
+命令行参数覆盖（优先级高于 INI）：
 
 ```bash
 ./face_detection_cpu.exe --input_video_path=D:/video.mp4 --config_file=D:/custom.ini
@@ -105,143 +105,142 @@ Command-line overrides (take precedence over INI):
 
 ---
 
-## Directory Structure
+## 目录结构
 
 ```
 face_detection/
-├── CMakeLists.txt                       # Build config (C++17, MSVC)
+├── CMakeLists.txt                       # 构建配置（C++17, MSVC）
 ├── README.md
-├── README_CN.md
 ├── LICENSE
 ├── src/
-│   ├── main.cc                          # Entry: graph loading, camera, OpenCV rendering
-│   ├── glog_config.h                    # GLog pre-include for MSVC
-│   └── mediapipe/                       # MediaPipe framework + calculators
-│       ├── abseil_log/                  # Abseil log stubs
-│       ├── calculators/                 # Core / image / tensor / TFLite / util calculators
-│       ├── framework/                   # Graph engine, packets, formats, tools
-│       ├── generated_subgraphs/         # Pbtxt → C++ embedded subgraphs
-│       ├── gpu/                         # GPU buffer management (Image type only, no OpenGL)
-│       ├── tflite_kernels/              # Custom TFLite op kernels
-│       └── util/tflite/                 # OpResolver, custom op registration
+│   ├── main.cc                          # 入口：加载图、摄像头捕获、OpenCV 渲染
+│   ├── glog_config.h                    # GLog 预包含头文件（MSVC）
+│   └── mediapipe/                       # MediaPipe 框架 + 计算器
+│       ├── abseil_log/                  # Abseil 日志桩
+│       ├── calculators/                 # 核心/图像/张量/TFLite/工具 计算器
+│       ├── framework/                   # 图执行引擎、包管理、格式定义
+│       ├── generated_subgraphs/         # Pbtxt → C++ 嵌入子图
+│       ├── gpu/                         # GPU 缓冲管理（仅 Image 类型，无 OpenGL）
+│       ├── tflite_kernels/              # 自定义 TFLite 算子内核
+│       └── util/tflite/                 # OpResolver、自定义算子注册
 ├── resource/
-│   ├── face_detection_config.ini        # Runtime configuration
-│   ├── graphs/                          # MediaPipe calculator subgraphs (.pbtxt)
+│   ├── face_detection_config.ini        # 运行时配置文件
+│   ├── graphs/                          # MediaPipe 计算子图（.pbtxt）
 │   └── mediapipe/modules/face_detection/
-│       └── face_detection_short_range.tflite  # Detection model (225 KB)
-├── 3rdparty/                            # Pre-built third-party dependencies
+│       └── face_detection_short_range.tflite  # 检测模型（225 KB）
+├── 3rdparty/                            # 预编译第三方依赖
 │   ├── tflite/        (94 MB)           #   opencv/          (62 MB)
 │   ├── protobuf/      (36 MB)           #   abseil/          (18 MB)
-│   ├── XNNPACK/       (3.7 MB)          #   eigen/           (header-only)
-│   └── ... (ruy, cpuinfo, pthreadpool, flatbuffers, etc.)
+│   ├── XNNPACK/       (3.7 MB)          #   eigen/           (仅头文件)
+│   └── ...（ruy, cpuinfo, pthreadpool, flatbuffers 等）
 └── cmake/
-    ├── protoc.exe                       # Protocol Buffer compiler
-    └── regenerate_subgraphs.py          # Pbtxt → C++ subgraph code generator
+    ├── protoc.exe                       # Protocol Buffer 编译器
+    └── regenerate_subgraphs.py          # Pbtxt → C++ 子图代码生成
 ```
 
 ---
 
-## Detection Model
+## 检测模型
 
-| Parameter | Value |
-|-----------|-------|
-| Architecture | SSD (Single Shot MultiBox Detector) |
-| Input size | 128×128 RGB |
-| Anchors | 896 (4 feature layers, strides [8, 16, 16, 16]) |
-| Outputs | Bounding box + 6 keypoints per detection |
-| Keypoints | Left eye, right eye, nose tip, mouth center, left ear tragion, right ear tragion |
-| Quantization | FP32 (full precision) |
-| NMS | Weighted NMS, IoU threshold 0.3 |
-| Model size | **225 KB** |
+| 参数 | 值 |
+|------|-----|
+| 架构 | SSD（Single Shot MultiBox Detector） |
+| 输入尺寸 | 128×128 RGB |
+| 锚框数量 | 896（4 层特征图，步长 [8, 16, 16, 16]） |
+| 输出 | 检测框 + 6 个关键点 |
+| 关键点 | 左眼、右眼、鼻尖、嘴角、左耳屏、右耳屏 |
+| 量化 | FP32（全精度） |
+| NMS | Weighted NMS，IoU 阈值 0.3 |
+| 模型大小 | **225 KB** |
 
-### Keypoint Colors
+### 关键点颜色
 
-| Keypoint | Color | BGR Value |
-|----------|-------|-----------|
-| Left eye | Blue | `(255, 0, 0)` |
-| Right eye | Red | `(0, 0, 255)` |
-| Nose tip | Yellow | `(0, 255, 255)` |
-| Mouth center | Magenta | `(255, 0, 255)` |
-| Left ear | Cyan | `(255, 255, 0)` |
-| Right ear | Lime green | `(128, 255, 0)` |
-
----
-
-## Custom TFLite Operators
-
-The project registers 4 custom TFLite ops (down from 6 in the original face_mesh; 2 landmark-specific ops removed):
-
-| Operator | Purpose |
-|----------|---------|
-| `MaxPoolingWithArgmax2D` | Max pooling with position recording |
-| `MaxUnpooling2D` | Max unpooling |
-| `Convolution2DTransposeBias` | Transposed convolution with bias |
-| `TransformTensorBilinear` | Bilinear tensor transformation |
+| 关键点 | 颜色 | BGR 值 |
+|--------|------|--------|
+| 左眼 | 蓝色 | `(255, 0, 0)` |
+| 右眼 | 红色 | `(0, 0, 255)` |
+| 鼻尖 | 黄色 | `(0, 255, 255)` |
+| 嘴角 | 品红 | `(255, 0, 255)` |
+| 左耳 | 青色 | `(255, 255, 0)` |
+| 右耳 | 黄绿 | `(128, 255, 0)` |
 
 ---
 
-## Comparison with Other Approaches
+## 自定义 TFLite 算子
 
-| Solution | Model | Inference | Dependencies | Model Size | CPU FPS |
-|----------|-------|-----------|-------------|------------|---------|
-| **This project** | SSD 128×128 (TFLite) | CPU (XNNPACK) | OpenCV + 3rdparty | 225 KB | 25–30 |
-| OpenCV Haar | Haar Cascade | CPU | OpenCV | ~900 KB | 30–60 |
-| OpenCV DNN | Caffe/MobileNet-SSD | CPU/OpenCL | OpenCV | ~5 MB | 15–25 |
-| MediaPipe face_mesh | SSD + Landmark (TFLite) | CPU/GPU | MediaPipe SDK | 2.6 MB | 20–30 |
-| YOLO-Face | YOLOv5-n (ONNX) | CPU/GPU | ONNX Runtime | 14 MB | 2–5 (CPU) |
+项目注册了 4 个自定义 TFLite 算子（原 face_mesh 有 6 个，移除了 2 个 landmark 专用算子）：
 
----
-
-## Limitations
-
-- **Short-range model**: 128×128 input resolution — weak on distant or small faces (< 20 px). Swap in `face_detection_full_range.tflite` for long-range use cases.
-- **Profile-face robustness**: Detection rate drops significantly for faces rotated beyond 60°, a common limitation of single-stage detectors.
-- **Windows only**: Currently MSVC-only. Uses `GetModuleFileNameA` and DirectShow (`CAP_DSHOW`).
-- **No video output**: MP4 export is reserved in the config schema but not yet implemented.
-- **Large 3rdparty footprint**: ~240 MB of pre-built libraries. Selective source compilation could reduce this to ~50 MB.
+| 算子 | 用途 |
+|------|------|
+| `MaxPoolingWithArgmax2D` | 最大池化 + 位置记录 |
+| `MaxUnpooling2D` | 最大反池化 |
+| `Convolution2DTransposeBias` | 转置卷积 + 偏置 |
+| `TransformTensorBilinear` | 双线性张量变换 |
 
 ---
 
-## Performance (i7-12700H)
+## 与其他方案对比
 
-| Metric | Value |
-|--------|-------|
-| Frame processing | 3–8 ms |
-| Real-time FPS | 25–30 |
-| RAM usage | ~120 MB |
-| EXE size | 6.8 MB |
-| Model size | 225 KB |
-
----
-
-## Changes from Original MediaPipe
-
-This project is derived from [MediaPipe](https://github.com/google/mediapipe) 0.10.10 by Google. Original paper: [MediaPipe: A Framework for Building Perception Pipelines](https://arxiv.org/abs/1906.08172).
-
-Differences from the original face_mesh:
-
-- ❌ Removed face landmark (478-keypoint) pipeline
-- ❌ Removed GPU/OpenGL dependencies
-- ❌ Removed FlowLimiter back-edge mechanism (eliminates deadlock)
-- ❌ Removed AnnotationOverlayCalculator (rendering moved to OpenCV)
-- ✅ Simplified rendering: externalized from graph to OpenCV layer
-- ✅ Added hot-reloadable INI configuration
-- ✅ Streamlined from 9+ subgraphs to 5
+| 方案 | 模型 | 推理方式 | 依赖 | 模型大小 | CPU FPS |
+|------|------|----------|------|----------|---------|
+| **本项目** | SSD 128×128 (TFLite) | CPU (XNNPACK) | OpenCV + 3rdparty | 225 KB | 25~30 |
+| OpenCV Haar | Haar Cascade | CPU | OpenCV | ~900 KB | 30~60 |
+| OpenCV DNN | Caffe/MobileNet-SSD | CPU/OpenCL | OpenCV | ~5 MB | 15~25 |
+| MediaPipe face_mesh | SSD + Landmark (TFLite) | CPU/GPU | MediaPipe SDK | 2.6 MB | 20~30 |
+| YOLO-Face | YOLOv5-n (ONNX) | CPU/GPU | ONNX Runtime | 14 MB | 2~5（CPU） |
 
 ---
 
-## License
+## 局限性
 
-This project is open-sourced under the **Apache License 2.0**. See [LICENSE](LICENSE) for the full text.
-
-The original MediaPipe project is Copyright Google LLC, also under Apache 2.0.
+- **短距离模型**：128×128 输入分辨率，远距离/小尺寸人脸（< 20px）检测能力弱。如需远距离检测可替换为 `face_detection_full_range.tflite`。
+- **侧脸鲁棒性一般**：大角度侧脸（> 60°）检出率显著下降，这是单阶段检测器的通病。
+- **仅支持 Windows**：当前仅支持 MSVC 编译，使用了 `GetModuleFileNameA` 和 DirectShow（`CAP_DSHOW`）。
+- **无视频输出**：MP4 写入已在配置中预留参数，但尚未实现。
+- **第三方库体积大**：预编译依赖约 240 MB，通过源码选择性编译可压缩至约 50 MB。
 
 ---
 
-## Acknowledgements
+## 性能数据（i7-12700H）
 
-- [Google MediaPipe](https://developers.google.com/mediapipe) — original framework and models
-- [TensorFlow Lite](https://www.tensorflow.org/lite) — inference engine
-- [XNNPACK](https://github.com/google/XNNPACK) — CPU SIMD acceleration
-- [OpenCV](https://opencv.org/) — camera I/O and rendering
+| 指标 | 数值 |
+|------|------|
+| 单帧处理耗时 | 3~8 ms |
+| 实时帧率 | 25~30 FPS |
+| 内存占用 | ~120 MB |
+| 可执行文件大小 | 6.8 MB |
+| 模型大小 | 225 KB |
+
+---
+
+## 与原项目的差异
+
+本项目基于 [MediaPipe](https://github.com/google/mediapipe) 0.10.10（Google 开源多媒体机器学习管线框架）解耦，原论文：[MediaPipe: A Framework for Building Perception Pipelines](https://arxiv.org/abs/1906.08172)。
+
+相比原 face_mesh 的改动：
+
+- ❌ 移除人脸 landmark（478 关键点）管线
+- ❌ 移除 GPU/OpenGL 依赖
+- ❌ 移除 FlowLimiter 回边机制（消除死锁）
+- ❌ 移除 AnnotationOverlayCalculator（渲染移至 OpenCV）
+- ✅ 渲染逻辑简化：从图内移至图外
+- ✅ 新增 INI 热配置
+- ✅ 子图从 9+ 精简为 5 个
+
+---
+
+## 许可证
+
+本项目基于 **Apache License 2.0** 开源，详见 [LICENSE](LICENSE)。
+
+原始 MediaPipe 项目版权归 Google LLC 所有，同样采用 Apache 2.0 协议。
+
+---
+
+## 致谢
+
+- [Google MediaPipe](https://developers.google.com/mediapipe) — 原始框架与模型
+- [TensorFlow Lite](https://www.tensorflow.org/lite) — 推理引擎
+- [XNNPACK](https://github.com/google/XNNPACK) — CPU SIMD 加速
+- [OpenCV](https://opencv.org/) — 摄像头 I/O 与渲染
 - [SSD: Single Shot MultiBox Detector](https://arxiv.org/abs/1512.02325) — Liu et al., ECCV 2016

@@ -1,0 +1,32 @@
+# MediaPipe graph for face detection only (no landmarks).
+#
+# Pipeline: input_video → FaceDetectionShortRangeCpu → face_detections
+#            input_video → PassThroughCalculator → output_video
+#
+# The output_video is always produced (pass-through), ensuring the pipeline
+# never blocks even when no face is detected. Detection boxes are rendered
+# in main.cc using OpenCV, avoiding the MediaPipe AnnotationOverlayCalculator
+# which requires all input streams to have packets and would block when
+# no detections are present.
+
+input_stream: "input_video"
+
+# Pass-through output (always produced for every input frame)
+output_stream: "output_video"
+# Detected faces — may or may not have a packet for each frame
+output_stream: "face_detections"
+
+# Subgraph that detects faces.
+node {
+  calculator: "FaceDetectionShortRangeCpu"
+  input_stream: "IMAGE:input_video"
+  output_stream: "DETECTIONS:face_detections"
+}
+
+# Pass through the input image directly to output.
+# This ensures output_video is ALWAYS produced, preventing pipeline deadlock.
+node {
+  calculator: "PassThroughCalculator"
+  input_stream: "input_video"
+  output_stream: "output_video"
+}
